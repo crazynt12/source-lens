@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SourceLens — Tìm nguồn ảnh đa công cụ (SFW &amp; NSFW 18+)</title>
+  <title>SourceLens — Tìm nguồn ảnh chính xác (SFW &amp; NSFW 18+)</title>
   <meta
     name="description"
-    content="Tìm nguồn gốc hình ảnh trên điện thoại và máy tính (hỗ trợ SFW & NSFW 18+): gửi thẳng ảnh sang SauceNAO, IQDB, 3D IQDB, quét trực tiếp trace.moe Anime/H-Anime, Danbooru MD5, E-Hentai SHA-1, ASCII2D, Yandex và đọc AI Prompt."
+    content="Tìm nguồn gốc hình ảnh chính xác trên điện thoại & máy tính (SFW & NSFW 18+): gửi thẳng ảnh 1 chạm sang Yandex Images, SauceNAO, Google Lens, IQDB 2D, 3D IQDB, E-Hentai Visual, Bing Visual, quét live trace.moe (≥87%) & Danbooru MD5."
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,7 +19,7 @@
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b1714'/%3E%3Ccircle cx='14.5' cy='14.5' r='7.5' fill='none' stroke='%23eb5630' stroke-width='2.5'/%3E%3Ccircle cx='14.5' cy='14.5' r='2.5' fill='%23eb5630'/%3E%3Cpath d='M24.5 24.5L20 20' stroke='%23eb5630' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E"
   />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=2" />
 </head>
 <body>
   <header class="topbar">
@@ -61,7 +61,7 @@
           </svg>
         </button>
 
-        <button type="button" class="icon-btn" id="btn-settings" title="Cài đặt Backend / API Key (Tùy chọn)">
+        <button type="button" class="icon-btn" id="btn-settings" title="Cài đặt nâng cao (Backend / API Key)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
@@ -76,8 +76,8 @@
     <section class="hero">
       <h1>Tìm nguồn gốc hình ảnh chính xác</h1>
       <p>
-        Chọn ảnh trực tiếp từ điện thoại / máy tính hoặc dán URL — hỗ trợ đầy đủ <strong>SFW &amp; NSFW (18+)</strong>:
-        gửi thẳng ảnh sang SauceNAO, IQDB, 3D IQDB, quét trực tiếp trace.moe &amp; Danbooru MD5, tra E-Hentai SHA-1 và phát hiện ảnh AI.
+        Gửi thẳng ảnh từ điện thoại / máy tính sang <strong>7 bộ máy nhận diện mạnh nhất</strong> (hỗ trợ đầy đủ <strong>SFW &amp; NSFW 18+</strong>):
+        Yandex Images, SauceNAO, Google Lens, IQDB, 3D IQDB, E-Hentai Visual, Bing Visual — kèm quét trực tiếp Anime &amp; Danbooru MD5.
       </p>
     </section>
 
@@ -98,7 +98,7 @@
             <div style="margin:0.75rem 0 0.55rem">
               <span class="btn btn-primary btn-sm" style="pointer-events:none">Chọn ảnh từ thiết bị</span>
             </div>
-            <p class="dropzone-hint">PNG, JPG, WebP, GIF · Xử lý ngay trên trình duyệt, hỗ trợ cắt khung &amp; đọc AI Prompt</p>
+            <p class="dropzone-hint">Tự động tối ưu dung lượng khi gửi ảnh · Hỗ trợ cắt khung tranh, xoay/lật &amp; đọc AI Prompt</p>
           </div>
         </div>
 
@@ -121,16 +121,16 @@
 
         <div class="capability-strip">
           <div class="cap-item">
-            <span class="cap-title">Gửi thẳng ảnh từ máy (SFW &amp; 18+)</span>
-            <span class="cap-desc">Gửi trực tiếp ảnh đã chọn/đã cắt sang SauceNAO (db=999), IQDB 2D, 3D IQDB (Cosplay) và quét live trace.moe Anime / H-Anime ngay trong trang.</span>
+            <span class="cap-title">Ảnh thật · Cosplay · NSFW 3D</span>
+            <span class="cap-desc">Gửi thẳng 1 chạm sang <strong>Yandex Images</strong> (mạnh nhất, không kiểm duyệt), <strong>Google Lens</strong>, <strong>3D IQDB</strong> và <strong>Bing Visual</strong>.</span>
           </div>
           <div class="cap-item">
-            <span class="cap-title">Tra mã Hash Booru &amp; Doujinshi 100%</span>
-            <span class="cap-desc">Tự tính MD5 &amp; SHA-1 tức thì để mở thẳng bài gốc trên Danbooru, Yande.re, Gelbooru, Rule34, e621, Sankaku và E-Hentai / ExHentai.</span>
+            <span class="cap-title">Tranh 2D · Pixiv · Doujinshi · 18+</span>
+            <span class="cap-desc">Gửi thẳng 1 chạm sang <strong>SauceNAO</strong>, <strong>IQDB 2D</strong>, <strong>E-Hentai Visual</strong> (nhận diện hình ảnh kể cả ảnh đã nén) &amp; tra mã MD5 / SHA-1.</span>
           </div>
           <div class="cap-item">
-            <span class="cap-title">Cắt vùng cảm ứng &amp; Kiểm tra ảnh AI</span>
-            <span class="cap-desc">Chạm kéo để cắt riêng một khung tranh/nhân vật, lật ngang, xoay 90° và tự đọc Prompt của Stable Diffusion, NovelAI, ComfyUI.</span>
+            <span class="cap-title">Cảnh phim Anime / H-Anime &amp; Ảnh AI</span>
+            <span class="cap-desc">Tự quét <strong>trace.moe</strong> (lọc nghiêm ngặt ≥87% loại bỏ kết quả rác), <strong>Danbooru MD5</strong> và tự đọc Prompt Stable Diffusion / NovelAI / ComfyUI.</span>
           </div>
         </div>
       </div>
@@ -163,14 +163,26 @@
             <button type="button" id="btn-change-image" class="btn btn-sm">Đổi ảnh khác</button>
           </div>
 
-          <!-- Instant 1-tap Direct POST Actions for Local/Cropped Images -->
-          <div id="direct-post-section">
-            <p class="section-label">Gửi thẳng ảnh sang công cụ tìm nguồn (1 chạm)</p>
-            <div class="action-row" style="padding-top:0">
-              <button type="button" id="btn-post-saucenao" class="btn btn-primary btn-sm">SauceNAO (Pixiv · 18+) ↗</button>
-              <button type="button" id="btn-post-iqdb" class="btn btn-sm">IQDB 2D (Booru · 18+) ↗</button>
-              <button type="button" id="btn-post-iqdb3d" class="btn btn-sm">3D IQDB (Cosplay · 18+) ↗</button>
-              <button type="button" id="btn-scan-live" class="btn btn-sm">Quét Anime &amp; MD5 ngay</button>
+          <!-- Primary 1-Tap Direct Visual Search Deck (Categorized for Maximum Accuracy!) -->
+          <div class="direct-deck">
+            <div class="deck-group">
+              <p class="section-label">1. Ảnh thật · Cosplay · Khuôn mặt · Mọi loại ảnh (kể cả 18+)</p>
+              <div class="action-row" style="padding-top:0">
+                <button type="button" class="btn btn-primary btn-sm" data-direct-post="yandex">Yandex Images (Chuẩn nhất · 18+) ↗</button>
+                <button type="button" class="btn btn-sm" data-direct-post="google_lens">Google Lens ↗</button>
+                <button type="button" class="btn btn-sm" data-direct-post="bing">Bing Visual ↗</button>
+                <button type="button" id="btn-post-iqdb3d" class="btn btn-sm" data-direct-post="iqdb3d">3D IQDB (Cosplay 18+) ↗</button>
+              </div>
+            </div>
+
+            <div class="deck-group">
+              <p class="section-label">2. Tranh 2D · Anime · Pixiv · Doujinshi · Hentai (18+)</p>
+              <div class="action-row" style="padding-top:0">
+                <button type="button" class="btn btn-primary btn-sm" data-direct-post="saucenao">SauceNAO (Pixiv · Doujin · 18+) ↗</button>
+                <button type="button" class="btn btn-sm" data-direct-post="iqdb">IQDB 2D (Booru · 18+) ↗</button>
+                <button type="button" id="btn-post-ehentai" class="btn btn-sm" data-direct-post="ehentai">E-Hentai Visual (18+) ↗</button>
+                <button type="button" id="btn-scan-live" class="btn btn-sm">Quét Anime &amp; MD5</button>
+              </div>
             </div>
           </div>
 
@@ -201,35 +213,33 @@
       </div>
     </section>
 
-    <!-- Live Inline Search Results (trace.moe Anime/H-Anime + Danbooru MD5 + Optional Custom Backend) -->
+    <!-- Live Inline Search Results (Strict High-Confidence Only!) -->
     <section id="results-section" class="results-section hidden" aria-live="polite">
       <div id="engine-status-bar" class="engine-status-bar"></div>
-      <div class="results-toolbar">
+      <div id="results-toolbar" class="results-toolbar hidden">
         <div class="filter-tabs" role="tablist">
-          <button type="button" class="filter-tab active" data-filter="all">Tất cả (<span id="count-all">0</span>)</button>
-          <button type="button" class="filter-tab" data-filter="high">Khớp cao ≥80%</button>
+          <button type="button" class="filter-tab active" data-filter="all">Khớp chính xác (<span id="count-all">0</span>)</button>
           <button type="button" class="filter-tab" data-filter="anime">Anime / H-Anime</button>
           <button type="button" class="filter-tab" data-filter="nsfw">NSFW 18+</button>
         </div>
-        <select id="sort-select" class="sort-select" aria-label="Sắp xếp kết quả">
-          <option value="similarity">Độ khớp cao nhất</option>
-          <option value="engine">Nhóm theo công cụ</option>
-        </select>
+        <button type="button" id="btn-toggle-low" class="btn btn-ghost btn-sm hidden">
+          Hiện kết quả độ khớp thấp (&lt;87%)
+        </button>
       </div>
       <div id="results-list" class="results-list"></div>
     </section>
 
-    <!-- Multi-Engine Launchpad (Always accessible!) -->
+    <!-- Multi-Engine Launchpad (All Visual + Hash Engines) -->
     <section id="launchpad-section" class="launchpad-section">
       <div class="launchpad-head">
         <div>
           <h2>Tất cả công cụ tìm nguồn (SFW &amp; NSFW 18+)</h2>
           <p id="launchpad-desc">
-            Khi chọn ảnh từ máy: SauceNAO, IQDB và 3D IQDB gửi thẳng tệp ảnh sang tab mới; các kho Booru &amp; E-Hentai mở thẳng bằng mã MD5 / SHA-1.
+            7 công cụ nhận diện hình ảnh có nhãn <strong>Gửi thẳng ảnh</strong> sẽ tự động tải ảnh bạn vừa chọn/vừa cắt sang trang kết quả chỉ với 1 chạm.
           </p>
         </div>
         <button type="button" id="btn-open-top-engines" class="btn btn-sm hidden">
-          Mở nhanh SauceNAO + ASCII2D + Yandex
+          Mở nhanh Yandex + SauceNAO + Google Lens
         </button>
       </div>
 
@@ -239,7 +249,7 @@
           <div id="ext-visual-grid" class="ext-grid"></div>
         </div>
         <div>
-          <p class="section-label">Tra cứu mã Hash trực tiếp (MD5 &amp; SHA-1 · Kho Booru &amp; Doujinshi)</p>
+          <p class="section-label">Tra cứu mã Hash trực tiếp (MD5 &amp; SHA-1 · Booru &amp; Doujinshi)</p>
           <div id="ext-hash-grid" class="hash-link-list"></div>
         </div>
       </div>
@@ -256,14 +266,19 @@
   </main>
 
   <footer class="footer">
-    <span>SourceLens · SauceNAO, IQDB, 3D IQDB, trace.moe, ASCII2D, Yandex, Google Lens, TinEye &amp; Booru / E-Hentai Hash.</span>
-    <span>Chế độ 18+ chỉ dành cho nội dung người lớn hợp pháp. Mọi xử lý ảnh &amp; lịch sử chạy cục bộ trên trình duyệt của bạn.</span>
+    <span>SourceLens · Yandex Images, SauceNAO, Google Lens, IQDB, 3D IQDB, E-Hentai Visual, Bing Visual, trace.moe, ASCII2D &amp; Booru Hash.</span>
+    <span>Chế độ 18+ chỉ dành cho nội dung người lớn hợp pháp. Ảnh xử lý trực tiếp trên trình duyệt của bạn.</span>
   </footer>
 
-  <!-- Hidden multipart POST form for 1-tap native upload to SauceNAO / IQDB / 3D IQDB -->
-  <form id="direct-post-form" method="POST" enctype="multipart/form-data" target="_blank" class="hidden">
+  <!-- Off-screen Multipart POST Form for 1-Tap Direct Upload (Yandex, SauceNAO, Google Lens, IQDB, 3D IQDB, E-Hentai) -->
+  <form id="direct-post-form" method="POST" enctype="multipart/form-data" target="_blank" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none" aria-hidden="true">
     <input id="direct-post-file" type="file" name="file" />
     <div id="direct-post-fields"></div>
+  </form>
+
+  <!-- Off-screen Form for Bing Visual Search (base64 imageBin) -->
+  <form id="bing-post-form" method="POST" enctype="multipart/form-data" target="_blank" action="https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIHMP" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none" aria-hidden="true">
+    <input id="bing-image-bin" type="hidden" name="imageBin" value="" />
   </form>
 
   <!-- Settings Modal -->
@@ -278,7 +293,7 @@
           <label for="input-backend-url">URL máy chủ Backend SourceLens (Tùy chọn — Render / Vercel)</label>
           <input id="input-backend-url" class="text-input no-icon mono" type="url" placeholder="https://source-lens-xxx.onrender.com" autocomplete="off" />
           <p class="field-help">
-            Để trống sẽ chạy 100% trực tiếp trên trình duyệt (trace.moe + gửi thẳng SauceNAO/IQDB + Hash MD5/SHA-1). Nếu bạn deploy máy chủ Node.js kèm theo trong repo lên Render, dán URL vào đây để quét gộp toàn bộ ngay trên 1 trang.
+            Mặc định trang web hoạt động độc lập (gửi thẳng ảnh 1 chạm sang 7 công cụ + quét trực tiếp trace.moe &amp; Danbooru). Dán link Backend nếu bạn deploy máy chủ Node.js kèm theo trong repo.
           </p>
         </div>
         <div class="field">
@@ -307,6 +322,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=2"></script>
 </body>
 </html>

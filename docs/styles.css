@@ -656,6 +656,19 @@ button {
   margin: 0 0 0.45rem;
 }
 
+.direct-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.deck-group {
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
 /* Engine Selection Chips */
 .engine-grid {
   display: flex;

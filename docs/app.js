@@ -8,6 +8,9 @@ const STORAGE = {
   history: 'sl_pages_hist',
 };
 
+// Official trace.moe threshold: matches below 87% are usually false positives
+const TRACEMOE_HIGH_CONFIDENCE = 87;
+
 function loadJson(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
@@ -27,6 +30,8 @@ const state = {
   // Active image
   mode: null, // 'file' | 'url'
   file: null,
+  optimizedFile: null, // pre-built <=1600px JPEG File for synchronous, popup-safe mobile POST
+  bingBase64: null, // pre-built <=1000px JPEG base64 for Bing imageBin POST
   filename: null,
   mimeType: null,
   sizeBytes: null,
@@ -38,8 +43,8 @@ const state = {
   // Results
   engineReports: [],
   results: [],
+  showLowConfidence: false,
   activeFilter: 'all',
-  sortBy: 'similarity',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -71,14 +76,15 @@ const els = {
   hashMd5: $('hash-md5'),
   hashSha1: $('hash-sha1'),
 
-  btnPostSaucenao: $('btn-post-saucenao'),
-  btnPostIqdb: $('btn-post-iqdb'),
   btnPostIqdb3d: $('btn-post-iqdb3d'),
+  btnPostEhentai: $('btn-post-ehentai'),
   btnScanLive: $('btn-scan-live'),
 
   directPostForm: $('direct-post-form'),
   directPostFile: $('direct-post-file'),
   directPostFields: $('direct-post-fields'),
+  bingPostForm: $('bing-post-form'),
+  bingImageBin: $('bing-image-bin'),
 
   aiBanner: $('ai-banner'),
   aiBannerTitle: $('ai-banner-title'),
@@ -87,10 +93,11 @@ const els = {
   btnCopyAi: $('btn-copy-ai'),
 
   resultsSection: $('results-section'),
+  resultsToolbar: $('results-toolbar'),
   engineStatusBar: $('engine-status-bar'),
   resultsList: $('results-list'),
   countAll: $('count-all'),
-  sortSelect: $('sort-select'),
+  btnToggleLow: $('btn-toggle-low'),
 
   launchpadDesc: $('launchpad-desc'),
   btnOpenTopEngines: $('btn-open-top-engines'),
@@ -126,7 +133,7 @@ function showToast(msg, isError = false) {
   els.toast.classList.toggle('error', isError);
   els.toast.classList.add('visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.remove('visible'), 3000);
+  toastTimer = setTimeout(() => els.toast.classList.remove('visible'), 3200);
 }
 
 function escapeHtml(str = '') {
@@ -350,8 +357,54 @@ async function extractPngAiInfo(bytes) {
 }
 
 // ============================================================================
-// Canvas Workbench
+// Canvas Workbench & Pre-Built Synchronous Upload Assets (Popup-Safe on Mobile!)
 // ============================================================================
+
+function renderScaledCanvas(srcCanvas, maxDim) {
+  const sw = srcCanvas.width;
+  const sh = srcCanvas.height;
+  const scale = Math.min(1, maxDim / Math.max(sw, sh));
+  const dw = Math.max(1, Math.round(sw * scale));
+  const dh = Math.max(1, Math.round(sh * scale));
+  const c = document.createElement('canvas');
+  c.width = dw;
+  c.height = dh;
+  const cctx = c.getContext('2d');
+  cctx.fillStyle = '#ffffff';
+  cctx.fillRect(0, 0, dw, dh);
+  cctx.drawImage(srcCanvas, 0, 0, dw, dh);
+  return c;
+}
+
+async function rebuildOptimizedUploads() {
+  if (state.mode !== 'file' || !workbench.workingCanvas.width) {
+    state.optimizedFile = null;
+    state.bingBase64 = null;
+    return;
+  }
+
+  const baseName = (state.filename || 'image').replace(/\.[^.]+$/, '') + '.jpg';
+
+  // 1. Pre-build <=1600px JPEG File for fast, reliable upload to Yandex/Google Lens/SauceNAO/IQDB/E-Hentai
+  const needsResize =
+    workbench.isEdited ||
+    !state.file ||
+    state.file.size > 3.5 * 1024 * 1024 ||
+    Math.max(workbench.workingCanvas.width, workbench.workingCanvas.height) > 1600;
+
+  if (!needsResize && state.file) {
+    state.optimizedFile = state.file;
+  } else {
+    const scaled = renderScaledCanvas(workbench.workingCanvas, 1600);
+    const blob = await new Promise((resolve) => scaled.toBlob((b) => resolve(b), 'image/jpeg', 0.91));
+    state.optimizedFile = new File([blob], baseName, { type: 'image/jpeg' });
+  }
+
+  // 2. Pre-build <=960px JPEG base64 string for Bing Visual Search imageBin POST
+  const bingCanvas = renderScaledCanvas(workbench.workingCanvas, 960);
+  const bingDataUrl = bingCanvas.toDataURL('image/jpeg', 0.85);
+  state.bingBase64 = bingDataUrl.replace(/^data:image\/jpeg;base64,/, '');
+}
 
 const workbench = new ImageWorkbench(els.previewCanvas, els.canvasFrame, (editState) => {
   els.btnResetEdit.classList.toggle('hidden', !editState.isEdited);
@@ -360,6 +413,7 @@ const workbench = new ImageWorkbench(els.previewCanvas, els.canvasFrame, (editSt
   els.cropIndicator.classList.toggle('hidden', !workbench.cropMode);
   if (state.mode === 'file') {
     updateSpecs(editState.width, editState.height, editState.isEdited);
+    rebuildOptimizedUploads();
   }
 });
 
@@ -367,80 +421,117 @@ function updateSpecs(w, h, edited = false) {
   const parts = [];
   if (w && h) parts.push(`${w} × ${h}px`);
   if (state.sizeBytes && !edited) parts.push(formatBytes(state.sizeBytes));
-  if (edited) parts.push('Đã chỉnh sửa (sẽ gửi ảnh đã cắt)');
+  if (edited) parts.push('Đã chỉnh sửa (gửi bản đã cắt)');
   els.fileSpecs.textContent = parts.join(' · ');
 }
 
-async function getActiveUploadFile() {
-  if (state.mode !== 'file') return null;
-  if (!workbench.isEdited && state.file) return state.file;
-  const blob = await new Promise((resolve) =>
-    workbench.workingCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.93)
-  );
-  return new File([blob], state.filename ? `edited-${state.filename.replace(/\.[^.]+$/, '')}.jpg` : 'edited.jpg', {
-    type: 'image/jpeg',
-  });
-}
-
 // ============================================================================
-// 1-Tap Direct Multipart Form POST (SauceNAO / IQDB / 3D IQDB — No CORS!)
+// 1-Tap Direct Visual Search POST (100% Synchronous — Works on Android Chrome!)
 // ============================================================================
 
-async function submitDirectFilePost(target) {
+const ENGINE_LABELS = {
+  yandex: 'Yandex Images',
+  google_lens: 'Google Lens',
+  bing: 'Bing Visual Search',
+  saucenao: 'SauceNAO',
+  iqdb: 'IQDB 2D',
+  iqdb3d: '3D IQDB',
+  ehentai: 'E-Hentai Visual',
+};
+
+function submitDirectVisualSearch(target) {
   const nsfw = includeNsfw();
 
+  // Remote URL mode -> instant GET deep link
   if (state.mode === 'url' && state.sourceUrl) {
     const enc = encodeURIComponent(state.sourceUrl);
-    const urls = {
+    const urlMap = {
+      yandex: `https://yandex.com/images/search?rpt=imageview&url=${enc}`,
+      google_lens: `https://lens.google.com/uploadbyurl?url=${enc}`,
+      bing: `https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:${enc}`,
       saucenao: `https://saucenao.com/search.php?db=999&hide=${nsfw ? '0' : '3'}&url=${enc}`,
       iqdb: `https://iqdb.org/?url=${enc}`,
       iqdb3d: `https://3d.iqdb.org/?url=${enc}`,
+      ehentai: 'https://e-hentai.org/',
     };
-    window.open(urls[target], '_blank', 'noopener,noreferrer');
+    window.open(urlMap[target] || 'https://yandex.com/images/', '_blank', 'noopener,noreferrer');
     return;
   }
 
-  const file = await getActiveUploadFile();
-  if (!file) {
+  // Local file mode -> synchronous direct form POST straight to results!
+  if (target === 'bing') {
+    if (!state.bingBase64) {
+      window.open('https://www.bing.com/visualsearch', '_blank', 'noopener,noreferrer');
+      return;
+    }
+    els.bingImageBin.value = state.bingBase64;
+    els.bingPostForm.submit();
+    showToast('Đang gửi ảnh trực tiếp sang Bing Visual Search...');
+    return;
+  }
+
+  const uploadFile = state.optimizedFile || state.file;
+  if (!uploadFile || typeof DataTransfer === 'undefined') {
     showToast('Vui lòng chọn ảnh trước.');
     return;
   }
 
-  if (typeof DataTransfer === 'undefined') {
-    const fallback = { saucenao: 'https://saucenao.com/', iqdb: 'https://iqdb.org/', iqdb3d: 'https://3d.iqdb.org/' };
-    window.open(fallback[target], '_blank', 'noopener,noreferrer');
-    return;
-  }
-
   const form = els.directPostForm;
+  const fileEl = els.directPostFile;
   const fields = els.directPostFields;
   fields.innerHTML = '';
 
-  if (target === 'saucenao') {
+  if (target === 'yandex') {
+    form.action = 'https://yandex.com/images/touch/search?rpt=imageview&source=collections&cbir_page=similar';
+    fileEl.name = 'upfile';
+  } else if (target === 'google_lens') {
+    form.action = 'https://lens.google.com/v3/upload?hl=vi';
+    fileEl.name = 'encoded_image';
+  } else if (target === 'saucenao') {
     form.action = 'https://saucenao.com/search.php';
-    fields.innerHTML = `<input type="hidden" name="db" value="999" /><input type="hidden" name="hide" value="${nsfw ? '0' : '3'}" />`;
+    fileEl.name = 'file';
+    fields.innerHTML = `
+      <input type="hidden" name="frame" value="1" />
+      <input type="hidden" name="db" value="999" />
+      <input type="hidden" name="database" value="999" />
+      <input type="hidden" name="hide" value="${nsfw ? '0' : '3'}" />
+    `;
   } else if (target === 'iqdb') {
     form.action = 'https://iqdb.org/';
-    fields.innerHTML = `<input type="hidden" name="MAX_FILE_SIZE" value="8388608" />`;
+    fileEl.name = 'file';
+    fields.innerHTML = '<input type="hidden" name="MAX_FILE_SIZE" value="8388608" />';
   } else if (target === 'iqdb3d') {
     form.action = 'https://3d.iqdb.org/';
-    fields.innerHTML = `<input type="hidden" name="MAX_FILE_SIZE" value="8388608" />`;
+    fileEl.name = 'file';
+    fields.innerHTML = '<input type="hidden" name="MAX_FILE_SIZE" value="8388608" />';
+  } else if (target === 'ehentai') {
+    form.action = 'https://upld.e-hentai.org/image_lookup.php';
+    fileEl.name = 'sfile';
+    fields.innerHTML = `
+      <input type="hidden" name="f_sfile" value="File Search" />
+      <input type="hidden" name="fs_similar" value="on" />
+      <input type="hidden" name="fs_covers" value="on" />
+      <input type="hidden" name="fs_exp" value="on" />
+    `;
+  } else {
+    return;
   }
 
   const dt = new DataTransfer();
-  dt.items.add(file);
-  els.directPostFile.files = dt.files;
+  dt.items.add(uploadFile);
+  fileEl.files = dt.files;
   form.submit();
-  showToast(`Đang gửi thẳng ảnh sang ${target === 'saucenao' ? 'SauceNAO' : target === 'iqdb' ? 'IQDB 2D' : '3D IQDB'}...`);
+  showToast(`Đang gửi thẳng ảnh sang ${ENGINE_LABELS[target] || target}...`);
 }
 
 // ============================================================================
-// Live Client-Side Search (trace.moe + Danbooru MD5 + Optional Custom Backend)
+// Live Client-Side Scan (Strict High-Confidence Only: trace.moe >=87% + Danbooru MD5)
 // ============================================================================
 
 async function runLiveScan() {
   if (!state.mode) return;
   const nsfw = includeNsfw();
+  state.showLowConfidence = false;
   els.resultsSection.classList.remove('hidden');
 
   const customBackend = (state.settings.backendUrl || '').trim().replace(/\/+$/, '');
@@ -449,33 +540,34 @@ async function runLiveScan() {
   }
 
   state.engineReports = [
-    { engineId: 'tracemoe', engineName: 'trace.moe (Anime / H-Anime)', status: 'loading', message: 'Đang quét...', elapsedMs: 0 },
+    { engineId: 'tracemoe', engineName: 'trace.moe (Cảnh phim Anime/H-Anime)', status: 'loading', message: 'Đang kiểm tra ≥87%...', elapsedMs: 0 },
     ...(state.md5
       ? [{ engineId: 'danbooru', engineName: 'Danbooru Exact MD5', status: 'loading', message: 'Đang tra MD5...', elapsedMs: 0 }]
       : []),
   ];
   state.results = [];
   renderEngineStatuses();
+  els.resultsToolbar.classList.add('hidden');
   els.resultsList.innerHTML = `
     <div class="empty-state" style="grid-column:1/-1">
-      <div class="spinner" style="margin:0 auto 0.65rem;width:22px;height:22px;color:var(--accent)"></div>
-      <strong>Đang quét trực tiếp Anime / H-Anime &amp; Booru MD5...</strong>
-      <p>Bạn cũng có thể bấm nút SauceNAO, IQDB, 3D IQDB hoặc mã Hash bên trên bất cứ lúc nào.</p>
+      <div class="spinner" style="margin:0 auto 0.65rem;width:20px;height:20px;color:var(--accent)"></div>
+      <strong>Đang kiểm tra nhanh cảnh Anime &amp; mã MD5 gốc...</strong>
+      <p>Với ảnh chụp thật, cosplay, tranh fanart hoặc ảnh đã qua nén, hãy bấm thẳng nút <strong>Yandex Images</strong>, <strong>SauceNAO</strong>, <strong>Google Lens</strong>, <strong>IQDB</strong> hoặc <strong>E-Hentai Visual</strong> ở ngay phía trên để ra kết quả chính xác nhất.</p>
     </div>`;
 
   const tasks = [];
 
-  // 1. Live trace.moe (CORS enabled for browsers!)
+  // 1. Live trace.moe — strictly tag low-confidence (<87%) so fake matches never pollute the UI
   tasks.push((async () => {
     const t0 = Date.now();
     try {
       let res;
       if (state.mode === 'file') {
-        const file = await getActiveUploadFile();
+        const upload = state.optimizedFile || state.file;
         res = await fetch('https://api.trace.moe/search?anilistInfo&cutBorders', {
           method: 'POST',
-          body: file,
-          headers: { 'Content-Type': file.type || 'image/jpeg' },
+          body: upload,
+          headers: { 'Content-Type': upload.type || 'image/jpeg' },
         });
       } else {
         res = await fetch(`https://api.trace.moe/search?anilistInfo&cutBorders&url=${encodeURIComponent(state.sourceUrl)}`);
@@ -493,6 +585,7 @@ async function runLiveScan() {
           engineName: 'trace.moe',
           siteName: isAdult ? 'AniList (18+ H-Anime)' : 'AniList',
           similarity: sim,
+          lowConfidence: sim < TRACEMOE_HIGH_CONFIDENCE,
           rating: isAdult ? 'explicit' : 'safe',
           isNsfw: isAdult,
           title,
@@ -506,17 +599,20 @@ async function runLiveScan() {
         };
       });
       const filtered = nsfw ? mapped : mapped.filter((r) => !r.isNsfw);
+      const highCount = filtered.filter((r) => !r.lowConfidence).length;
       updateEngineReport({
         engineId: 'tracemoe',
-        engineName: 'trace.moe (Anime / H-Anime)',
-        status: filtered.length ? 'ok' : 'empty',
-        message: filtered.length ? `${filtered.length} cảnh phim` : 'Không thấy cảnh anime',
+        engineName: 'trace.moe (Anime/H-Anime)',
+        status: highCount ? 'ok' : 'empty',
+        message: highCount
+          ? `${highCount} cảnh khớp chuẩn (≥87%)`
+          : 'Không phải cảnh phim Anime (đã ẩn dự đoán <87%)',
         elapsedMs: Date.now() - t0,
       }, filtered);
     } catch (err) {
       updateEngineReport({
         engineId: 'tracemoe',
-        engineName: 'trace.moe (Anime / H-Anime)',
+        engineName: 'trace.moe (Anime/H-Anime)',
         status: 'error',
         message: err.message || 'Lỗi kết nối',
         elapsedMs: Date.now() - t0,
@@ -524,7 +620,7 @@ async function runLiveScan() {
     }
   })());
 
-  // 2. Live Danbooru Exact MD5 (CORS enabled for real browsers!)
+  // 2. Live Danbooru Exact MD5
   if (state.md5) {
     tasks.push((async () => {
       const t0 = Date.now();
@@ -538,7 +634,7 @@ async function runLiveScan() {
             engineId: 'danbooru',
             engineName: 'Danbooru Exact MD5',
             status: 'empty',
-            message: 'Không khớp MD5',
+            message: 'Không khớp MD5 (ảnh đã bị nén lại)',
             elapsedMs: Date.now() - t0,
           }, []);
           return;
@@ -552,6 +648,7 @@ async function runLiveScan() {
           siteName: 'Danbooru',
           matchType: 'Exact MD5',
           similarity: 100,
+          lowConfidence: false,
           rating,
           isNsfw,
           title: p.tag_string_character
@@ -612,6 +709,7 @@ async function runCustomBackendScan(backendBase, nsfw) {
     state.engineReports = data.engines || [];
     state.results = (data.results || []).map((r) => ({
       ...r,
+      lowConfidence: r.engineId === 'tracemoe' && (r.similarity || 0) < TRACEMOE_HIGH_CONFIDENCE,
       thumbnail: r.thumbnail && r.thumbnail.startsWith('/') ? `${backendBase}${r.thumbnail}` : r.thumbnail,
     }));
     renderEngineStatuses();
@@ -650,22 +748,44 @@ function ratingLabel(rating) {
 }
 
 function renderResults() {
-  let list = [...state.results];
-  if (state.nsfwMode === 'sfw') list = list.filter((r) => !r.isNsfw);
+  const baseList = state.nsfwMode === 'sfw' ? state.results.filter((r) => !r.isNsfw) : [...state.results];
+  const highList = baseList.filter((r) => !r.lowConfidence);
+  const lowCount = baseList.length - highList.length;
+
+  let list = state.showLowConfidence ? baseList : highList;
   els.countAll.textContent = String(list.length);
 
-  if (state.activeFilter === 'high') list = list.filter((r) => (r.similarity || 0) >= 80);
-  else if (state.activeFilter === 'anime') list = list.filter((r) => r.engineId === 'tracemoe');
+  if (state.activeFilter === 'anime') list = list.filter((r) => r.engineId === 'tracemoe');
   else if (state.activeFilter === 'nsfw') list = list.filter((r) => r.isNsfw || r.rating === 'sensitive');
 
-  if (state.sortBy === 'engine') list.sort((a, b) => String(a.engineName).localeCompare(String(b.engineName)) || (b.similarity - a.similarity));
-  else list.sort((a, b) => (b.similarity || 0) - (a.similarity || 0));
+  els.resultsToolbar.classList.toggle('hidden', baseList.length === 0);
+  if (lowCount > 0) {
+    els.btnToggleLow.classList.remove('hidden');
+    els.btnToggleLow.textContent = state.showLowConfidence
+      ? 'Ẩn dự đoán độ khớp thấp (<87%)'
+      : `Xem thêm ${lowCount} dự đoán Anime khớp thấp (<87%)`;
+  } else {
+    els.btnToggleLow.classList.add('hidden');
+  }
 
   if (!list.length) {
+    const nsfwBtns = includeNsfw()
+      ? `<button type="button" class="btn btn-sm" data-direct-post="iqdb">IQDB 2D (18+) ↗</button>
+         <button type="button" class="btn btn-sm" data-direct-post="ehentai">E-Hentai Visual (18+) ↗</button>`
+      : '';
     els.resultsList.innerHTML = `
       <div class="empty-state" style="grid-column:1/-1">
-        <strong>Chưa có kết quả trực tiếp trong bộ lọc hiện tại</strong>
-        <p>Hãy bấm nút gửi thẳng ảnh sang <strong>SauceNAO</strong>, <strong>IQDB</strong>, <strong>3D IQDB</strong> hoặc tra cứu mã <strong>MD5 / SHA-1</strong> bên dưới.</p>
+        <strong>Không có kết quả tự khớp MD5 / cảnh phim Anime (≥87%)</strong>
+        <p style="max-width:580px;margin:0.4rem auto 0.9rem">
+          Hầu hết ảnh tải từ mạng xã hội (Facebook, X/Twitter, Zalo, Telegram, Reddit) đã bị nén lại nên khác mã MD5 và không phải khung phim Anime.
+          Hãy bấm 1 chạm bên dưới để gửi thẳng ảnh sang các bộ máy AI nhận diện hình ảnh chính xác nhất:
+        </p>
+        <div class="action-row" style="justify-content:center">
+          <button type="button" class="btn btn-primary btn-sm" data-direct-post="yandex">Yandex Images (18+ · Ảnh thật / Mọi ảnh) ↗</button>
+          <button type="button" class="btn btn-primary btn-sm" data-direct-post="saucenao">SauceNAO (18+ · Tranh 2D / Pixiv / Doujin) ↗</button>
+          <button type="button" class="btn btn-sm" data-direct-post="google_lens">Google Lens ↗</button>
+          ${nsfwBtns}
+        </div>
       </div>`;
     return;
   }
@@ -673,7 +793,7 @@ function renderResults() {
   els.resultsList.innerHTML = list.map((item) => {
     const shouldBlur = item.isNsfw && state.nsfwMode === 'blur';
     const sim = typeof item.similarity === 'number' ? item.similarity : 0;
-    const simClass = sim >= 85 ? 'high' : sim >= 65 ? 'mid' : '';
+    const simClass = sim >= 87 ? 'high' : sim >= 75 ? 'mid' : '';
     const simText = item.matchType === 'Exact MD5' ? '100% MD5' : `${sim.toFixed(1)}%`;
 
     const meta = [];
@@ -710,7 +830,7 @@ function renderResults() {
 }
 
 // ============================================================================
-// External Launchpad (Visual + Hash)
+// External Launchpad (All 9 Visual + 10 Hash Engines)
 // ============================================================================
 
 function renderLaunchpad() {
@@ -721,66 +841,81 @@ function renderLaunchpad() {
 
   els.btnOpenTopEngines.classList.toggle('hidden', !enc);
   els.btnPostIqdb3d.classList.toggle('hidden', !nsfw);
+  els.btnPostEhentai.classList.toggle('hidden', !nsfw);
 
   const visual = [
-    {
-      id: 'saucenao',
-      name: 'SauceNAO',
-      badge: 'Pixiv · Doujinshi · 18+',
-      nsfwCapable: true,
-      desc: 'Mạnh nhất cho tranh 2D, Pixiv, E-Hentai, nHentai, Fakku, Danbooru, H-Magazines.',
-      url: enc ? `https://saucenao.com/search.php?db=999&hide=${nsfw ? '0' : '3'}&url=${enc}` : 'https://saucenao.com/',
-      directPost: hasFile ? 'saucenao' : null,
-    },
-    {
-      id: 'ascii2d',
-      name: 'ASCII2D (Màu & Đặc trưng)',
-      badge: 'Twitter/X · Pixiv · 18+',
-      nsfwCapable: true,
-      desc: 'Cực mạnh cho fanart Twitter/X và Pixiv bị cắt xén hoặc chỉnh màu (kể cả 18+).',
-      url: enc ? `https://ascii2d.net/search/url/${enc}` : 'https://ascii2d.net/',
-    },
     {
       id: 'yandex',
       name: 'Yandex Images',
       badge: 'Ảnh thật · Cosplay · 18+',
       nsfwCapable: true,
-      desc: 'Công cụ tìm ảnh tổng quát mạnh nhất, ít kiểm duyệt NSFW, tìm ảnh chụp & khuôn mặt cực chuẩn.',
+      desc: 'Độ chính xác cao nhất cho ảnh chụp thật, khuôn mặt, cosplay, ảnh cắt và NSFW (không kiểm duyệt).',
       url: enc ? `https://yandex.com/images/search?rpt=imageview&url=${enc}` : 'https://yandex.com/images/',
+      directPost: hasFile ? 'yandex' : null,
+    },
+    {
+      id: 'saucenao',
+      name: 'SauceNAO',
+      badge: 'Pixiv · Doujinshi · 18+',
+      nsfwCapable: true,
+      desc: 'Chính xác nhất cho tranh 2D, Pixiv, Danbooru, Gelbooru, E-Hentai, nHentai, Fakku, H-Magazines.',
+      url: enc ? `https://saucenao.com/search.php?db=999&hide=${nsfw ? '0' : '3'}&url=${enc}` : 'https://saucenao.com/',
+      directPost: hasFile ? 'saucenao' : null,
+    },
+    {
+      id: 'google_lens',
+      name: 'Google Lens',
+      badge: 'Web · Ảnh chụp · Nhân vật',
+      nsfwCapable: false,
+      desc: 'Tìm kiếm đa năng trên web, sản phẩm, địa điểm, người nổi tiếng và nhân vật phổ thông.',
+      url: enc ? `https://lens.google.com/uploadbyurl?url=${enc}` : 'https://lens.google.com/',
+      directPost: hasFile ? 'google_lens' : null,
     },
     {
       id: 'iqdb',
       name: 'IQDB (2D Booru)',
       badge: 'Multi-Booru · 18+',
       nsfwCapable: true,
-      desc: 'Quét đồng thời Danbooru, Gelbooru, Yande.re, Konachan, Sankaku, Zerochan.',
+      desc: 'Nhận diện hình ảnh trên Danbooru, Gelbooru, Yande.re, Konachan, Sankaku, Zerochan (chấp nhận ảnh nén).',
       url: enc ? `https://iqdb.org/?url=${enc}` : 'https://iqdb.org/',
       directPost: hasFile ? 'iqdb' : null,
     },
+    ...(nsfw ? [{
+      id: 'ehentai',
+      name: 'E-Hentai Visual',
+      badge: 'Doujinshi · H-Manga · 18+',
+      nsfwCapable: true,
+      desc: 'Tìm trực tiếp bộ truyện H-Manga / Doujinshi / CG Set bằng nhận diện hình ảnh (kể cả ảnh đã nén/cắt).',
+      url: 'https://e-hentai.org/',
+      directPost: hasFile ? 'ehentai' : null,
+    }] : []),
     ...(nsfw ? [{
       id: 'iqdb3d',
       name: '3D IQDB',
       badge: 'Cosplay · 3D · 18+',
       nsfwCapable: true,
-      desc: 'Chuyên tìm ảnh cosplay, gravure và ảnh chụp 3D (hỗ trợ 18+).',
+      desc: 'Chuyên tìm ảnh cosplay, gravure và ảnh chụp 3D trên Sankaku Idol (18+).',
       url: enc ? `https://3d.iqdb.org/?url=${enc}` : 'https://3d.iqdb.org/',
       directPost: hasFile ? 'iqdb3d' : null,
     }] : []),
     {
-      id: 'tracemoe',
-      name: 'trace.moe Web',
-      badge: 'Anime · H-Anime',
-      nsfwCapable: true,
-      desc: 'Tìm chính xác tên phim, số tập và giây xuất hiện từ ảnh chụp màn hình Anime / H-Anime.',
-      url: enc ? `https://trace.moe/?url=${enc}` : 'https://trace.moe/',
+      id: 'bing',
+      name: 'Bing Visual Search',
+      badge: 'Web · Ảnh tương tự',
+      nsfwCapable: false,
+      desc: 'Tìm biến thể ảnh kích thước cao và trang web tương tự.',
+      url: enc
+        ? `https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:${enc}`
+        : 'https://www.bing.com/visualsearch',
+      directPost: hasFile ? 'bing' : null,
     },
     {
-      id: 'google_lens',
-      name: 'Google Lens',
-      badge: 'Web · Ảnh chụp',
-      nsfwCapable: false,
-      desc: 'Tìm kiếm đa năng trên web, sản phẩm, nhân vật và tác phẩm phổ thông.',
-      url: enc ? `https://lens.google.com/uploadbyurl?url=${enc}` : 'https://lens.google.com/',
+      id: 'ascii2d',
+      name: 'ASCII2D (Màu & Đặc trưng)',
+      badge: 'Twitter/X · Pixiv · 18+',
+      nsfwCapable: true,
+      desc: 'Rất hiệu quả với fanart Twitter/X & Pixiv bị cắt xén (dán URL hoặc tải trực tiếp trên trang).',
+      url: enc ? `https://ascii2d.net/search/url/${enc}` : 'https://ascii2d.net/',
     },
     {
       id: 'tineye',
@@ -790,16 +925,6 @@ function renderLaunchpad() {
       desc: 'Lần theo bản đăng đầu tiên trên internet (ít chặn NSFW).',
       url: enc ? `https://tineye.com/search?url=${enc}` : 'https://tineye.com/',
     },
-    {
-      id: 'bing',
-      name: 'Bing Visual Search',
-      badge: 'Web · Tương tự',
-      nsfwCapable: false,
-      desc: 'Tìm biến thể ảnh kích thước cao và trang web tương tự.',
-      url: enc
-        ? `https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:${enc}`
-        : 'https://www.bing.com/visualsearch',
-    },
   ];
 
   els.extVisualGrid.innerHTML = visual.map((eng) => {
@@ -808,7 +933,7 @@ function renderLaunchpad() {
         <button type="button" class="ext-card" style="text-align:left" data-direct-post="${eng.directPost}">
           <div class="ext-card-top">
             <span class="ext-card-name">${escapeHtml(eng.name)} ↗</span>
-            <span class="tag-18">Gửi thẳng ảnh</span>
+            <span class="${eng.nsfwCapable ? 'tag-18' : 'tag-sfw'}">Gửi thẳng ảnh</span>
           </div>
           <span class="ext-card-badge">${escapeHtml(eng.badge)}</span>
           <span class="ext-card-desc">${escapeHtml(eng.desc)}</span>
@@ -893,6 +1018,7 @@ async function handleLocalFile(file) {
     els.workbenchTools.classList.remove('hidden');
 
     const { width, height } = await workbench.loadFromDataUrl(dataUrl, state.mimeType);
+    await rebuildOptimizedUploads();
 
     els.inputStage.classList.add('hidden');
     els.workbench.classList.remove('hidden');
@@ -921,6 +1047,8 @@ async function handleRemoteUrl(rawUrl) {
 
   state.mode = 'url';
   state.file = null;
+  state.optimizedFile = null;
+  state.bingBase64 = null;
   state.filename = url.split('/').pop()?.split('?')[0] || 'remote-image';
   state.mimeType = null;
   state.sizeBytes = null;
@@ -967,6 +1095,8 @@ function resetStage() {
   els.urlInput.value = '';
   state.mode = null;
   state.file = null;
+  state.optimizedFile = null;
+  state.bingBase64 = null;
   state.sourceUrl = null;
   state.md5 = null;
   state.sha1 = null;
@@ -1012,7 +1142,7 @@ function applyNsfwMode() {
   localStorage.setItem(STORAGE.nsfwMode, state.nsfwMode);
   document.querySelectorAll('.nsfw-btn').forEach((b) => b.classList.toggle('active', b.dataset.nsfwMode === state.nsfwMode));
   renderLaunchpad();
-  if (state.results.length) renderResults();
+  if (state.results.length || state.engineReports.length) renderResults();
   renderHistory();
 }
 
@@ -1079,18 +1209,19 @@ els.btnDownloadEdited.addEventListener('click', () => {
   a.click();
 });
 els.btnChangeImage.addEventListener('click', resetStage);
-
-els.btnPostSaucenao.addEventListener('click', () => submitDirectFilePost('saucenao'));
-els.btnPostIqdb.addEventListener('click', () => submitDirectFilePost('iqdb'));
-els.btnPostIqdb3d.addEventListener('click', () => submitDirectFilePost('iqdb3d'));
 els.btnScanLive.addEventListener('click', () => runLiveScan());
+
+els.btnToggleLow.addEventListener('click', () => {
+  state.showLowConfidence = !state.showLowConfidence;
+  renderResults();
+});
 
 els.btnOpenTopEngines.addEventListener('click', () => {
   if (!state.sourceUrl) return;
   const enc = encodeURIComponent(state.sourceUrl);
-  window.open(`https://saucenao.com/search.php?db=999&hide=${includeNsfw() ? '0' : '3'}&url=${enc}`, '_blank', 'noopener,noreferrer');
-  window.open(`https://ascii2d.net/search/url/${enc}`, '_blank', 'noopener,noreferrer');
   window.open(`https://yandex.com/images/search?rpt=imageview&url=${enc}`, '_blank', 'noopener,noreferrer');
+  window.open(`https://saucenao.com/search.php?db=999&hide=${includeNsfw() ? '0' : '3'}&url=${enc}`, '_blank', 'noopener,noreferrer');
+  window.open(`https://lens.google.com/uploadbyurl?url=${enc}`, '_blank', 'noopener,noreferrer');
 });
 
 els.btnCopyAi.addEventListener('click', () => {
@@ -1100,7 +1231,7 @@ els.btnCopyAi.addEventListener('click', () => {
 
 document.addEventListener('click', (e) => {
   const postBtn = e.target.closest('[data-direct-post]');
-  if (postBtn) { submitDirectFilePost(postBtn.dataset.directPost); return; }
+  if (postBtn) { submitDirectVisualSearch(postBtn.dataset.directPost); return; }
 
   const copyTarget = e.target.closest('[data-copy-target]');
   if (copyTarget) {
@@ -1145,7 +1276,6 @@ document.querySelectorAll('.filter-tab').forEach((t) => t.addEventListener('clic
   document.querySelectorAll('.filter-tab').forEach((x) => x.classList.toggle('active', x === t));
   renderResults();
 }));
-els.sortSelect.addEventListener('change', (e) => { state.sortBy = e.target.value; renderResults(); });
 
 document.querySelectorAll('.nsfw-btn').forEach((b) => b.addEventListener('click', () => {
   state.nsfwMode = b.dataset.nsfwMode;

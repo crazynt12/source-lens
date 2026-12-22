@@ -7,9 +7,9 @@
 
 ## Tính năng nổi bật
 
-- **Chọn ảnh trực tiếp từ thư viện Android / máy tính** (chạm chọn tệp, kéo thả, `Ctrl + V`) hoặc dán **URL ảnh**.
-- **Gửi thẳng ảnh (1 chạm)** sang **SauceNAO (`db=999`)**, **IQDB (2D Booru)**, **3D IQDB (Cosplay 18+)** — bao gồm cả ảnh vừa cắt/xoay trên trang.
-- **Quét trực tiếp trong trang**: **trace.moe** (Anime & H-Anime kèm clip xem trước) và **Danbooru Exact MD5**.
+- **Chọn ảnh trực tiếp từ thư viện Android / máy tính** (chạm chọn tệp, kéo thả, `Ctrl + V`) hoặc dán **URL ảnh** (tự động tối ưu dung lượng ảnh khi tải lên).
+- **Gửi thẳng ảnh (1 chạm — 7 bộ máy nhận diện mạnh nhất)**: **Yandex Images (18+)**, **SauceNAO (`db=999`)**, **Google Lens**, **IQDB (2D Booru)**, **3D IQDB (Cosplay 18+)**, **E-Hentai Visual (H-Manga/Doujinshi 18+)** và **Bing Visual Search** — gửi trực tiếp cả ảnh vừa cắt/xoay trên trang.
+- **Quét trực tiếp trong trang (lọc độ khớp cao)**: **trace.moe** (chỉ hiện cảnh phim Anime & H-Anime khớp chuẩn `≥87%`, ẩn dự đoán rác) và **Danbooru Exact MD5**.
 - **Tra cứu mã Hash tức thì (MD5 & SHA-1)**: **E-Hentai**, **ExHentai**, **Danbooru**, **Yande.re**, **Konachan**, **Safebooru**, **Gelbooru**, **Rule34**, **e621**, **Sankaku Channel**.
 - **Chế độ NSFW 3 mức**: `SFW` · `18+ Mờ` (tự làm mờ ảnh xem trước) · `18+ Hiện`, kèm **Ẩn danh** và nút **Che ảnh**.
 - **Tiền xử lý & Phân tích ảnh AI**: Cắt vùng cảm ứng (Crop), Lật ngang, Xoay 90° và trích xuất Prompt từ ảnh PNG tạo bởi **Stable Diffusion**, **NovelAI**, **ComfyUI**.

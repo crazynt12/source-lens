@@ -343,18 +343,19 @@ export async function searchTraceMoe({ buffer, mimeType, imageUrl }, { includeNs
       };
     });
 
-    const filtered = includeNsfw ? mapped : mapped.filter((r) => !r.isNsfw);
-    const hiddenNsfwCount = mapped.length - filtered.length;
+    const highConfidence = mapped.filter((r) => r.similarity >= 87);
+    const filtered = includeNsfw ? highConfidence : highConfidence.filter((r) => !r.isNsfw);
+    const hiddenNsfwCount = highConfidence.length - filtered.length;
 
     return {
       engineId,
       engineName,
       status: filtered.length ? 'ok' : 'empty',
       message: filtered.length
-        ? `${filtered.length} cảnh phim`
+        ? `${filtered.length} cảnh khớp chuẩn (≥87%)`
         : hiddenNsfwCount > 0
           ? `Đã ẩn ${hiddenNsfwCount} cảnh 18+ (chế độ SFW)`
-          : 'Không tìm thấy cảnh anime',
+          : 'Không phải cảnh phim Anime (không có kết quả ≥87%)',
       elapsedMs: Date.now() - started,
       hiddenNsfwCount,
       results: filtered,
