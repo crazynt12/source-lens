@@ -182,26 +182,36 @@
           </div>
 
           <div>
-            <p class="section-label">Công cụ truy tìm trực tiếp</p>
+            <p class="section-label">Công cụ truy tìm trực tiếp (hiển thị kết quả ngay trong trang)</p>
             <div class="engine-grid" id="engine-selector">
               <label class="engine-chip checked">
+                <input type="checkbox" value="yandex" checked />
+                <span>Yandex Visual (Ảnh thật · Web)</span>
+                <span class="tag-18">18+</span>
+              </label>
+              <label class="engine-chip checked">
+                <input type="checkbox" value="ehentai" checked />
+                <span>E-Hentai Visual (Doujin)</span>
+                <span class="tag-18">18+</span>
+              </label>
+              <label class="engine-chip checked">
+                <input type="checkbox" value="booru_hash" checked />
+                <span>Booru Exact MD5</span>
+                <span class="tag-18">18+</span>
+              </label>
+              <label class="engine-chip checked">
+                <input type="checkbox" value="tracemoe" checked />
+                <span>trace.moe (Anime ≥87%)</span>
+                <span class="tag-18">H-Anime</span>
+              </label>
+              <label class="engine-chip checked">
                 <input type="checkbox" value="iqdb" checked />
-                <span>IQDB (2D)</span>
+                <span>IQDB (2D Booru)</span>
                 <span class="tag-18">18+</span>
               </label>
               <label class="engine-chip">
                 <input type="checkbox" value="iqdb3d" />
                 <span>3D IQDB (Cosplay)</span>
-                <span class="tag-18">18+</span>
-              </label>
-              <label class="engine-chip checked">
-                <input type="checkbox" value="tracemoe" checked />
-                <span>trace.moe (Anime)</span>
-                <span class="tag-18">H-Anime</span>
-              </label>
-              <label class="engine-chip checked">
-                <input type="checkbox" value="booru_hash" checked />
-                <span>Booru Exact MD5</span>
                 <span class="tag-18">18+</span>
               </label>
               <label class="engine-chip checked">
@@ -250,13 +260,14 @@
     <!-- Live Search Results -->
     <section id="results-section" class="results-section hidden" aria-live="polite">
       <div id="engine-status-bar" class="engine-status-bar"></div>
+      <div id="detected-tags-bar" class="engine-status-bar hidden" aria-label="Từ khóa nhận diện từ ảnh"></div>
 
       <div class="results-toolbar">
         <div class="filter-tabs" role="tablist" aria-label="Lọc kết quả">
           <button type="button" class="filter-tab active" data-filter="all">Tất cả (<span id="count-all">0</span>)</button>
           <button type="button" class="filter-tab" data-filter="high">Khớp cao ≥80%</button>
-          <button type="button" class="filter-tab" data-filter="exact">Exact MD5</button>
-          <button type="button" class="filter-tab" data-filter="anime">Anime / Video</button>
+          <button type="button" class="filter-tab" data-filter="exact">Exact MD5 / Sites</button>
+          <button type="button" class="filter-tab" data-filter="anime">Anime / Doujin</button>
           <button type="button" class="filter-tab" data-filter="nsfw">NSFW 18+</button>
         </div>
 

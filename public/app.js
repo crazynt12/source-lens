@@ -99,6 +99,7 @@ const els = {
 
   resultsSection: $('results-section'),
   engineStatusBar: $('engine-status-bar'),
+  detectedTagsBar: $('detected-tags-bar'),
   resultsList: $('results-list'),
   countAll: $('count-all'),
   sortSelect: $('sort-select'),
@@ -190,11 +191,13 @@ function applyNsfwMode() {
     btn.classList.toggle('active', btn.dataset.nsfwMode === state.nsfwMode);
   });
 
-  // Toggle 3D IQDB checkbox visual hint if SFW
-  const iqdb3dInput = els.engineSelector.querySelector('input[value="iqdb3d"]');
-  if (iqdb3dInput) {
-    iqdb3dInput.disabled = state.nsfwMode === 'sfw';
-    iqdb3dInput.closest('.engine-chip').style.opacity = state.nsfwMode === 'sfw' ? '0.45' : '1';
+  // Toggle NSFW-only engine checkboxes cleanly if SFW
+  for (const val of ['iqdb3d', 'ehentai']) {
+    const inp = els.engineSelector.querySelector(`input[value="${val}"]`);
+    if (inp) {
+      inp.disabled = state.nsfwMode === 'sfw';
+      inp.closest('.engine-chip').style.opacity = state.nsfwMode === 'sfw' ? '0.45' : '1';
+    }
   }
 
   // Re-render results & external links to reflect blur/SFW state immediately
@@ -420,10 +423,12 @@ async function runSearch() {
 
   // Initialize live loading status chips
   const labels = {
+    yandex: 'Yandex Visual (Web · Ảnh thật · 18+)',
+    ehentai: 'E-Hentai Visual (Doujin · 18+)',
+    booru_hash: 'Booru Exact MD5',
+    tracemoe: 'trace.moe (Anime ≥87%)',
     iqdb: 'IQDB (2D Anime/Art)',
     iqdb3d: '3D IQDB (Cosplay/3D)',
-    tracemoe: 'trace.moe (Anime / H-Anime)',
-    booru_hash: 'Booru Exact MD5',
     saucenao: 'SauceNAO',
   };
   state.engineReports = engines.map((id) => ({
@@ -435,13 +440,17 @@ async function runSearch() {
     count: 0,
   }));
   state.results = [];
+  if (els.detectedTagsBar) {
+    els.detectedTagsBar.innerHTML = '';
+    els.detectedTagsBar.classList.add('hidden');
+  }
   renderEngineStatuses();
 
   els.resultsList.innerHTML = `
     <div class="empty-state" style="grid-column:1/-1">
       <div class="spinner" style="margin:0 auto 0.65rem; width:22px; height:22px; color:var(--accent)"></div>
       <strong>Đang truy vấn song song ${engines.length} công cụ...</strong>
-      <p>Kết quả sẽ xuất hiện ngay khi từng công cụ phản hồi.</p>
+      <p>Yandex Visual, E-Hentai, Booru MD5 và trace.moe sẽ trả kết quả trực tiếp ngay trong trang.</p>
     </div>`;
 
   try {
@@ -455,7 +464,17 @@ async function runSearch() {
     if (useOriginalRemote) {
       payload.imageUrl = state.sourceUrl;
     } else {
-      const exported = workbench.exportDataUrl();
+      let exported = workbench.exportDataUrl();
+      // Keep base64 payload safely under Vercel's 4.5MB serverless limit for massive phone photos
+      if (exported.dataUrl.length > 3.2 * 1024 * 1024 && workbench.workingCanvas.width) {
+        const maxDim = 1500;
+        const scale = Math.min(1, maxDim / Math.max(workbench.workingCanvas.width, workbench.workingCanvas.height));
+        const tmp = document.createElement('canvas');
+        tmp.width = Math.max(1, Math.round(workbench.workingCanvas.width * scale));
+        tmp.height = Math.max(1, Math.round(workbench.workingCanvas.height * scale));
+        tmp.getContext('2d').drawImage(workbench.workingCanvas, 0, 0, tmp.width, tmp.height);
+        exported = { dataUrl: tmp.toDataURL('image/jpeg', 0.88), mimeType: 'image/jpeg' };
+      }
       payload.imageBase64 = exported.dataUrl;
       payload.mimeType = exported.mimeType;
       payload.filename = state.filename || 'cropped.jpg';
@@ -493,6 +512,9 @@ async function runSearch() {
           state.engineReports[idx] = ev.engine;
         } else {
           state.engineReports.push(ev.engine);
+        }
+        if (Array.isArray(ev.engine.detectedTags) && ev.engine.detectedTags.length) {
+          renderDetectedTags(ev.engine.detectedTags);
         }
         if (Array.isArray(ev.results) && ev.results.length) {
           state.results.push(...ev.results);
@@ -543,6 +565,19 @@ async function runSearch() {
   }
 }
 
+function renderDetectedTags(tags) {
+  if (!els.detectedTagsBar || !tags?.length) return;
+  els.detectedTagsBar.classList.remove('hidden');
+  els.detectedTagsBar.innerHTML =
+    `<span class="status-chip" style="border-color:transparent;background:transparent;padding-left:0"><strong>AI nhận diện từ khóa:</strong></span>` +
+    tags
+      .map(
+        (t) =>
+          `<a class="status-chip" href="https://www.google.com/search?q=${encodeURIComponent(t)}" target="_blank" rel="noopener noreferrer" title="Tìm thêm trên Google">${escapeHtml(t)} ↗</a>`
+      )
+      .join('');
+}
+
 function renderEngineStatuses() {
   els.engineStatusBar.innerHTML = state.engineReports
     .map((rep) => {
@@ -581,9 +616,9 @@ function getFilteredSortedResults() {
   if (state.activeFilter === 'high') {
     list = list.filter((r) => (r.similarity || 0) >= 80);
   } else if (state.activeFilter === 'exact') {
-    list = list.filter((r) => r.engineId === 'booru_hash');
+    list = list.filter((r) => r.engineId === 'booru_hash' || (r.engineId === 'yandex' && r.matchType === 'Exact Site'));
   } else if (state.activeFilter === 'anime') {
-    list = list.filter((r) => r.engineId === 'tracemoe');
+    list = list.filter((r) => r.engineId === 'tracemoe' || r.engineId === 'ehentai');
   } else if (state.activeFilter === 'nsfw') {
     list = list.filter((r) => r.isNsfw || r.rating === 'sensitive');
   }

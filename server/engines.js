@@ -819,6 +819,367 @@ export async function searchSauceNAO(
   }
 }
 
+const NSFW_DOMAINS_RE = /(pornhub|xvideos|xhamster|xnxx|redtube|youporn|spankbang|eporner|rule34|nhentai|e-hentai|exhentai|hitomi\.la|hentai|gelbooru|sankaku|danbooru|yande\.re|e621|kemono|coomer|onlyfans|fansly|fantia|dlsite|fakku|jav|missav|jable|avgle|njav|supjav|18comic|wnacg|tsumino|pururin|luscious|erome|bunkr|fapello|simpcity|chaturbate|stripchat|myfreecams)/i;
+
+function cleanTrackingUrl(rawUrl) {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(rawUrl);
+    u.searchParams.delete('utm_medium');
+    u.searchParams.delete('utm_source');
+    u.searchParams.delete('utm_campaign');
+    return u.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+export async function searchYandex(
+  { buffer, filename, mimeType, imageUrl },
+  { includeNsfw = true } = {}
+) {
+  const started = Date.now();
+  const engineId = 'yandex';
+  const engineName = 'Yandex Visual (Web · Ảnh thật · 18+)';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 16000);
+
+  try {
+    const ua =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+    let res;
+    if (buffer) {
+      const fd = new FormData();
+      fd.append('upfile', new Blob([buffer], { type: mimeType || 'image/jpeg' }), filename || 'query.jpg');
+      res = await fetch('https://yandex.com/images/touch/search?rpt=imageview&cbir_page=sites', {
+        method: 'POST',
+        body: fd,
+        redirect: 'follow',
+        signal: controller.signal,
+        headers: { 'User-Agent': ua, 'Accept-Language': 'en-US,en;q=0.9' },
+      });
+    } else if (imageUrl) {
+      res = await fetch(
+        `https://yandex.com/images/touch/search?rpt=imageview&cbir_page=sites&url=${encodeURIComponent(imageUrl)}`,
+        {
+          method: 'GET',
+          redirect: 'follow',
+          signal: controller.signal,
+          headers: { 'User-Agent': ua, 'Accept-Language': 'en-US,en;q=0.9' },
+        }
+      );
+    } else {
+      throw new Error('Thiếu dữ liệu ảnh.');
+    }
+
+    if (!res.ok) {
+      return {
+        engineId,
+        engineName,
+        status: 'error',
+        message: `HTTP ${res.status}`,
+        elapsedMs: Date.now() - started,
+        results: [],
+        detectedTags: [],
+      };
+    }
+
+    const html = await res.text();
+    if (html.includes('SmartCaptcha') || html.includes('showcaptcha')) {
+      return {
+        engineId,
+        engineName,
+        status: 'error',
+        message: 'Yandex tạm yêu cầu xác minh (dùng nút mở trực tiếp)',
+        elapsedMs: Date.now() - started,
+        results: [],
+        detectedTags: [],
+      };
+    }
+
+    let initialState = null;
+    for (const m of html.matchAll(/data-state="([^"]+)"/g)) {
+      if (m[1].length < 4000) continue;
+      try {
+        const decoded = decodeHtmlEntities(m[1]);
+        const parsed = JSON.parse(decoded);
+        if (parsed?.initialState?.cbirSites || parsed?.initialState?.cbirSimilar) {
+          initialState = parsed.initialState;
+          break;
+        }
+      } catch {
+        // continue
+      }
+    }
+
+    if (!initialState) {
+      return {
+        engineId,
+        engineName,
+        status: 'empty',
+        message: 'Không đọc được dữ liệu từ Yandex',
+        elapsedMs: Date.now() - started,
+        results: [],
+        detectedTags: [],
+      };
+    }
+
+    const pageMarkedAdult = Boolean(initialState.pornoDisclaimer?.visible);
+    const detectedTags = (initialState.cbirTags?.tags || [])
+      .map((t) => t?.text)
+      .filter(Boolean)
+      .slice(0, 8);
+
+    const sites = Array.isArray(initialState.cbirSites?.sites) ? initialState.cbirSites.sites : [];
+    const results = [];
+    const seenUrls = new Set();
+
+    for (let i = 0; i < sites.length && results.length < 16; i += 1) {
+      const s = sites[i];
+      const cleanUrl = cleanTrackingUrl(s?.url);
+      if (!cleanUrl || seenUrls.has(cleanUrl)) continue;
+      seenUrls.add(cleanUrl);
+
+      const domain = s.domain || (() => { try { return new URL(cleanUrl).hostname.replace(/^www\./, ''); } catch { return 'Web'; } })();
+      const isAdultSite = pageMarkedAdult || NSFW_DOMAINS_RE.test(domain) || NSFW_DOMAINS_RE.test(cleanUrl);
+      const rawThumb = normalizeUrl(s.thumb?.url);
+      const origUrl = normalizeUrl(s.originalImage?.url);
+      const w = s.originalImage?.width || null;
+      const h = s.originalImage?.height || null;
+
+      // Exact matching sites ranked descending from 96% to 84% so exact MD5 (100%) stays above
+      const rankScore = Math.max(82, 96 - results.length);
+
+      results.push({
+        id: `yandex-site-${results.length}`,
+        engineId,
+        engineName,
+        siteName: domain,
+        matchType: 'Exact Site',
+        similarity: rankScore,
+        rating: isAdultSite ? 'explicit' : 'unrated',
+        isNsfw: isAdultSite,
+        title: s.title || domain,
+        subtitle: s.description ? s.description.slice(0, 120) : null,
+        url: cleanUrl,
+        sourceUrl: origUrl && origUrl !== cleanUrl ? origUrl : null,
+        thumbnail: proxyThumb(rawThumb),
+        rawThumbnail: rawThumb,
+        width: w,
+        height: h,
+        artist: null,
+        character: null,
+        copyright: null,
+        tags: detectedTags.slice(0, 5),
+        extraLinks: [],
+      });
+    }
+
+    // If few exact sites, supplement with top visually similar matches
+    if (results.length < 6) {
+      const thumbs = Array.isArray(initialState.cbirSimilar?.thumbs) ? initialState.cbirSimilar.thumbs : [];
+      for (let i = 0; i < thumbs.length && results.length < 10; i += 1) {
+        const th = thumbs[i];
+        const link = th.linkUrl ? normalizeUrl(th.linkUrl, 'yandex.com') : null;
+        if (!link || seenUrls.has(link)) continue;
+        seenUrls.add(link);
+        const rawThumb = normalizeUrl(th.imageUrl);
+        results.push({
+          id: `yandex-sim-${i}`,
+          engineId,
+          engineName,
+          siteName: 'Yandex Similar',
+          matchType: 'Similar',
+          similarity: Math.max(70, 80 - i),
+          rating: pageMarkedAdult ? 'explicit' : 'unrated',
+          isNsfw: pageMarkedAdult,
+          title: th.title || 'Ảnh tương tự trên Yandex',
+          subtitle: null,
+          url: link,
+          sourceUrl: null,
+          thumbnail: proxyThumb(rawThumb),
+          rawThumbnail: rawThumb,
+          width: th.width || null,
+          height: th.height || null,
+          artist: null,
+          character: null,
+          copyright: null,
+          tags: [],
+          extraLinks: [],
+        });
+      }
+    }
+
+    const filtered = includeNsfw ? results : results.filter((r) => !r.isNsfw);
+    const hiddenNsfwCount = results.length - filtered.length;
+
+    return {
+      engineId,
+      engineName,
+      status: filtered.length ? 'ok' : 'empty',
+      message: filtered.length
+        ? `${filtered.length} nguồn web khớp`
+        : hiddenNsfwCount > 0
+          ? `Đã ẩn ${hiddenNsfwCount} kết quả 18+ (chế độ SFW)`
+          : 'Không thấy trang khớp trên Yandex',
+      elapsedMs: Date.now() - started,
+      hiddenNsfwCount,
+      detectedTags,
+      results: filtered,
+    };
+  } catch (err) {
+    return {
+      engineId,
+      engineName,
+      status: 'error',
+      message: err.name === 'AbortError' ? 'Quá thời gian chờ Yandex' : err.message,
+      elapsedMs: Date.now() - started,
+      results: [],
+      detectedTags: [],
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function searchEHentaiVisual(
+  { buffer, filename, mimeType },
+  { includeNsfw = true } = {}
+) {
+  const started = Date.now();
+  const engineId = 'ehentai';
+  const engineName = 'E-Hentai Visual (Doujinshi · 18+)';
+
+  if (!includeNsfw) {
+    return {
+      engineId,
+      engineName,
+      status: 'skipped',
+      message: 'Bỏ qua trong chế độ SFW',
+      elapsedMs: 0,
+      results: [],
+    };
+  }
+
+  if (!buffer) {
+    return {
+      engineId,
+      engineName,
+      status: 'empty',
+      message: 'Cần dữ liệu ảnh',
+      elapsedMs: 0,
+      results: [],
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 14000);
+
+  try {
+    const fd = new FormData();
+    fd.append('sfile', new Blob([buffer], { type: mimeType || 'image/jpeg' }), filename || 'query.jpg');
+    fd.append('f_sfile', 'File Search');
+    fd.append('fs_similar', 'on');
+    fd.append('fs_covers', 'on');
+    fd.append('fs_exp', 'on');
+
+    const res = await fetch('https://upld.e-hentai.org/image_lookup.php', {
+      method: 'POST',
+      body: fd,
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+      },
+    });
+
+    if (!res.ok) {
+      return {
+        engineId,
+        engineName,
+        status: 'error',
+        message: `HTTP ${res.status}`,
+        elapsedMs: Date.now() - started,
+        results: [],
+      };
+    }
+
+    const html = await res.text();
+    const results = [];
+    // Parse gallery rows in E-Hentai Compact/Extended table
+    const rowRe = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+    let m;
+    while ((m = rowRe.exec(html)) !== null && results.length < 10) {
+      const row = m[1];
+      if (!row.includes('glname')) continue;
+
+      const linkM = row.match(/<td[^>]*class="[^"]*glname[^"]*"[^>]*>[\s\S]*?<a[^>]+href="(https:\/\/e-hentai\.org\/g\/[^"]+)"[^>]*>[\s\S]*?<div[^>]*class="glink"[^>]*>([\s\S]*?)<\/div>/i);
+      if (!linkM) continue;
+
+      const url = decodeHtmlEntities(linkM[1]);
+      const title = decodeHtmlEntities(linkM[2].replace(/<[^>]+>/g, '').trim());
+      const catM = row.match(/<div[^>]*class="cn[^"]*"[^>]*>([^<]+)<\/div>/i);
+      const category = catM ? decodeHtmlEntities(catM[1].trim()) : 'Doujinshi';
+      const pagesM = row.match(/(\d+)\s+pages/i);
+      const pages = pagesM ? `${pagesM[1]} trang` : null;
+
+      const thumbM = row.match(/data-src="(https:\/\/[^"]+)"/i) || row.match(/<div[^>]*class="glthumb"[^>]*>[\s\S]*?<img[^>]+src="(https:\/\/[^"]+)"/i);
+      const rawThumb = thumbM ? decodeHtmlEntities(thumbM[1]) : null;
+
+      const artistM = row.match(/title="artist:([^"]+)"/i);
+      const charM = row.match(/title="character:([^"]+)"/i);
+      const parodyM = row.match(/title="parody:([^"]+)"/i);
+
+      const isNonH = /Non-H/i.test(category);
+
+      results.push({
+        id: `ehentai-${results.length}-${url}`,
+        engineId,
+        engineName,
+        siteName: `E-Hentai · ${category}`,
+        matchType: 'Visual Match',
+        similarity: Math.max(85, 95 - results.length * 2),
+        rating: isNonH ? 'safe' : 'explicit',
+        isNsfw: !isNonH,
+        title,
+        subtitle: [parodyM?.[1] ? `Parody: ${decodeHtmlEntities(parodyM[1])}` : null, pages].filter(Boolean).join(' · ') || null,
+        url,
+        sourceUrl: null,
+        thumbnail: proxyThumb(rawThumb),
+        rawThumbnail: rawThumb,
+        width: null,
+        height: null,
+        artist: artistM ? decodeHtmlEntities(artistM[1]) : null,
+        character: charM ? decodeHtmlEntities(charM[1]) : null,
+        copyright: parodyM ? decodeHtmlEntities(parodyM[1]) : null,
+        tags: [category.toLowerCase()],
+        extraLinks: [],
+      });
+    }
+
+    return {
+      engineId,
+      engineName,
+      status: results.length ? 'ok' : 'empty',
+      message: results.length ? `${results.length} bộ truyện / gallery khớp` : 'Không có bộ truyện khớp trên E-Hentai',
+      elapsedMs: Date.now() - started,
+      results,
+    };
+  } catch (err) {
+    return {
+      engineId,
+      engineName,
+      status: 'error',
+      message: err.name === 'AbortError' ? 'Quá thời gian chờ E-Hentai' : err.message,
+      elapsedMs: Date.now() - started,
+      results: [],
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function uploadToLitterbox(buffer, filename = 'image.jpg', mimeType = 'image/jpeg') {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
@@ -875,7 +1236,7 @@ export function buildExternalLinks({ publicUrl, md5, sha1, includeNsfw = true })
       badge: 'Tổng quát · Ảnh thật · 18+',
       nsfwCapable: true,
       description: 'Tìm ảnh chụp thật, cosplay, khuôn mặt & NSFW ít bị kiểm duyệt nhất',
-      url: enc ? `https://yandex.com/images/search?rpt=imageview&url=${enc}` : 'https://yandex.com/images/',
+      url: enc ? `https://yandex.com/images/search?rpt=imageview&cbir_page=sites&url=${enc}` : 'https://yandex.com/images/',
       requiresUrl: true,
     },
     {

@@ -430,8 +430,8 @@ function updateSpecs(w, h, edited = false) {
 // ============================================================================
 
 const ENGINE_LABELS = {
-  yandex: 'Yandex Images',
-  google_lens: 'Google Lens',
+  yandex: 'Yandex (Trang chứa ảnh gốc)',
+  yandex_similar: 'Yandex (Ảnh tương tự)',
   bing: 'Bing Visual Search',
   saucenao: 'SauceNAO',
   iqdb: 'IQDB 2D',
@@ -446,7 +446,8 @@ function submitDirectVisualSearch(target) {
   if (state.mode === 'url' && state.sourceUrl) {
     const enc = encodeURIComponent(state.sourceUrl);
     const urlMap = {
-      yandex: `https://yandex.com/images/search?rpt=imageview&url=${enc}`,
+      yandex: `https://yandex.com/images/search?rpt=imageview&cbir_page=sites&url=${enc}`,
+      yandex_similar: `https://yandex.com/images/search?rpt=imageview&cbir_page=similar&url=${enc}`,
       google_lens: `https://lens.google.com/uploadbyurl?url=${enc}`,
       bing: `https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:${enc}`,
       saucenao: `https://saucenao.com/search.php?db=999&hide=${nsfw ? '0' : '3'}&url=${enc}`,
@@ -455,6 +456,12 @@ function submitDirectVisualSearch(target) {
       ehentai: 'https://e-hentai.org/',
     };
     window.open(urlMap[target] || 'https://yandex.com/images/', '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  // Google Lens blocks cross-site POST (HTTP 403), so open cleanly instead of failing
+  if (target === 'google_lens') {
+    window.open('https://lens.google.com/', '_blank', 'noopener,noreferrer');
     return;
   }
 
@@ -482,11 +489,11 @@ function submitDirectVisualSearch(target) {
   fields.innerHTML = '';
 
   if (target === 'yandex') {
-    form.action = 'https://yandex.com/images/touch/search?rpt=imageview&source=collections&cbir_page=similar';
+    form.action = 'https://yandex.com/images/touch/search?rpt=imageview&cbir_page=sites';
     fileEl.name = 'upfile';
-  } else if (target === 'google_lens') {
-    form.action = 'https://lens.google.com/v3/upload?hl=vi';
-    fileEl.name = 'encoded_image';
+  } else if (target === 'yandex_similar') {
+    form.action = 'https://yandex.com/images/touch/search?rpt=imageview&cbir_page=similar';
+    fileEl.name = 'upfile';
   } else if (target === 'saucenao') {
     form.action = 'https://saucenao.com/search.php';
     fileEl.name = 'file';
@@ -781,9 +788,9 @@ function renderResults() {
           Hãy bấm 1 chạm bên dưới để gửi thẳng ảnh sang các bộ máy AI nhận diện hình ảnh chính xác nhất:
         </p>
         <div class="action-row" style="justify-content:center">
-          <button type="button" class="btn btn-primary btn-sm" data-direct-post="yandex">Yandex Images (18+ · Ảnh thật / Mọi ảnh) ↗</button>
+          <button type="button" class="btn btn-primary btn-sm" data-direct-post="yandex">Yandex — Trang chứa ảnh gốc (18+) ↗</button>
           <button type="button" class="btn btn-primary btn-sm" data-direct-post="saucenao">SauceNAO (18+ · Tranh 2D / Pixiv / Doujin) ↗</button>
-          <button type="button" class="btn btn-sm" data-direct-post="google_lens">Google Lens ↗</button>
+          <button type="button" class="btn btn-sm" data-direct-post="bing">Bing Visual ↗</button>
           ${nsfwBtns}
         </div>
       </div>`;
@@ -846,11 +853,11 @@ function renderLaunchpad() {
   const visual = [
     {
       id: 'yandex',
-      name: 'Yandex Images',
+      name: 'Yandex — Trang chứa ảnh gốc',
       badge: 'Ảnh thật · Cosplay · 18+',
       nsfwCapable: true,
-      desc: 'Độ chính xác cao nhất cho ảnh chụp thật, khuôn mặt, cosplay, ảnh cắt và NSFW (không kiểm duyệt).',
-      url: enc ? `https://yandex.com/images/search?rpt=imageview&url=${enc}` : 'https://yandex.com/images/',
+      desc: 'Độ chính xác cao nhất: mở thẳng danh sách trang web chứa ảnh gốc (kể cả NSFW, cosplay, người thật).',
+      url: enc ? `https://yandex.com/images/search?rpt=imageview&cbir_page=sites&url=${enc}` : 'https://yandex.com/images/',
       directPost: hasFile ? 'yandex' : null,
     },
     {
@@ -865,11 +872,10 @@ function renderLaunchpad() {
     {
       id: 'google_lens',
       name: 'Google Lens',
-      badge: 'Web · Ảnh chụp · Nhân vật',
+      badge: 'Web · Ảnh chụp (chọn trên trang)',
       nsfwCapable: false,
-      desc: 'Tìm kiếm đa năng trên web, sản phẩm, địa điểm, người nổi tiếng và nhân vật phổ thông.',
+      desc: 'Google chặn gửi ảnh chéo tên miền (403) khi dùng file từ máy — mở trực tiếp trang Google Lens hoặc dán URL ảnh.',
       url: enc ? `https://lens.google.com/uploadbyurl?url=${enc}` : 'https://lens.google.com/',
-      directPost: hasFile ? 'google_lens' : null,
     },
     {
       id: 'iqdb',

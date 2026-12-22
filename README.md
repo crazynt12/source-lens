@@ -22,9 +22,13 @@ npm start
 
 Mở `http://localhost:3456`.
 
-## Triển khai miễn phí bản Full Backend lên Render
+## Triển khai miễn phí bản Full Backend (hiển thị kết quả Yandex + E-Hentai + IQDB + Booru + Anime ngay trong 1 trang)
 
-Repo đã có sẵn `render.yaml`:
-1. Truy cập https://dashboard.render.com/blueprints
-2. Chọn **New Blueprint Instance** → kết nối repo `crazynt12/source-lens` → **Apply**.
-3. Sau khi có link `https://...onrender.com`, bạn có thể mở trực tiếp link đó hoặc dán vào mục **Cài đặt** trên trang GitHub Pages.
+### Cách 1: Vercel (Nhanh nhất, không ngủ đông, 30 giây)
+1. Bấm link: https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcrazynt12%2Fsource-lens
+2. Đăng nhập bằng tài khoản GitHub `crazynt12` → bấm **Deploy**.
+3. Sau ~30 giây, bạn mở trực tiếp link `https://source-lens-xxx.vercel.app` trên Chrome Android — toàn bộ nguồn web từ **Yandex Visual (ảnh thật, cosplay, 18+, mạng xã hội, 2D)**, **AI nhận diện tên nhân vật/từ khóa**, **E-Hentai Visual (Doujinshi/H-Manga)**, **Booru MD5**, **IQDB** và **trace.moe (≥87%)** sẽ hiện trực tiếp ngay trong trang!
+
+### Cách 2: Render (Miễn phí)
+1. Bấm link: https://render.com/deploy?repo=https://github.com/crazynt12/source-lens
+2. Đăng nhập bằng GitHub → bấm **Apply**.

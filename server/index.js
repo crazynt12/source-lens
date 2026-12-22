@@ -7,9 +7,11 @@ import { inspectImageBuffer } from './metadata.js';
 import {
   buildExternalLinks,
   searchBooruHashes,
+  searchEHentaiVisual,
   searchIQDB,
   searchSauceNAO,
   searchTraceMoe,
+  searchYandex,
   uploadToLitterbox,
 } from './engines.js';
 
@@ -41,6 +43,17 @@ function sendJson(res, statusCode, payload) {
 }
 
 async function readJsonBody(req, maxBytes = MAX_JSON_BODY) {
+  // Support pre-parsed req.body on Vercel / Express-style runtimes
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return req.body;
+  }
+  if (typeof req.body === 'string' && req.body.trim()) {
+    try {
+      return JSON.parse(req.body);
+    } catch {
+      throw new Error('Dữ liệu JSON không hợp lệ.');
+    }
+  }
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
@@ -104,7 +117,7 @@ async function handleApi(req, res, urlObj) {
   const pathname = urlObj.pathname;
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    return sendJson(res, 200, { ok: true, name: 'SourceLens', version: '1.0.0' });
+    return sendJson(res, 200, { ok: true, name: 'SourceLens', version: '2.0.0' });
   }
 
   // Provide a live SFW illustration URL for one-click testing
@@ -114,7 +127,7 @@ async function handleApi(req, res, urlObj) {
       const timer = setTimeout(() => controller.abort(), 7000);
       const r = await fetch(
         'https://safebooru.org/index.php?page=dapi&s=post&q=index&json=1&limit=10&tags=rating:general',
-        { signal: controller.signal, headers: { 'User-Agent': 'SourceLens/1.0' } }
+        { signal: controller.signal, headers: { 'User-Agent': 'SourceLens/2.0' } }
       );
       clearTimeout(timer);
       const posts = await r.json();
@@ -136,7 +149,7 @@ async function handleApi(req, res, urlObj) {
     });
   }
 
-  // Safe thumbnail & preview proxy (handles Pixiv/Danbooru/Yande.re/IQDB hotlink protection)
+  // Safe thumbnail & preview proxy (handles Yandex/Pixiv/Danbooru/Yande.re/IQDB/E-Hentai hotlink protection)
   if (req.method === 'GET' && pathname === '/api/thumb') {
     const targetUrl = urlObj.searchParams.get('url');
     if (!targetUrl) {
@@ -194,12 +207,20 @@ async function handleApi(req, res, urlObj) {
       const includeNsfw = body.includeNsfw !== false;
       const selected = Array.isArray(body.engines) && body.engines.length
         ? new Set(body.engines)
-        : new Set(['iqdb', 'iqdb3d', 'tracemoe', 'booru_hash', 'saucenao']);
+        : new Set(['yandex', 'ehentai', 'booru_hash', 'tracemoe', 'iqdb', 'saucenao']);
       const keys = body.apiKeys || {};
 
       const inspection = inspectImageBuffer(input.buffer, input.filename, input.mimeType);
 
       const tasks = [];
+
+      if (selected.has('yandex')) {
+        tasks.push(searchYandex(input, { includeNsfw }));
+      }
+
+      if (selected.has('ehentai')) {
+        tasks.push(searchEHentaiVisual(input, { includeNsfw }));
+      }
 
       if (selected.has('booru_hash')) {
         tasks.push(
@@ -211,6 +232,10 @@ async function handleApi(req, res, urlObj) {
             rule34UserId: keys.rule34UserId || '',
           })
         );
+      }
+
+      if (selected.has('tracemoe')) {
+        tasks.push(searchTraceMoe(input, { includeNsfw }));
       }
 
       if (selected.has('iqdb')) {
@@ -244,10 +269,6 @@ async function handleApi(req, res, urlObj) {
             results: [],
           })
         );
-      }
-
-      if (selected.has('tracemoe')) {
-        tasks.push(searchTraceMoe(input, { includeNsfw }));
       }
 
       if (selected.has('saucenao')) {
@@ -307,11 +328,9 @@ async function handleApi(req, res, urlObj) {
       }
 
       const engineReports = await Promise.all(tasks);
-
-      // Extract IQDB temporary thumbnail URL as fallback reference if no public URL exists
       const iqdbReport = engineReports.find((r) => r.queryThumbUrl);
+      const yandexReport = engineReports.find((r) => r.engineId === 'yandex');
 
-      // Merge and sort results cleanly
       const allResults = [];
       for (const rep of engineReports) {
         if (Array.isArray(rep.results)) {
@@ -325,6 +344,7 @@ async function handleApi(req, res, urlObj) {
         ok: true,
         includeNsfw,
         inspection,
+        detectedTags: yandexReport?.detectedTags || [],
         engines: engineReports.map(({ results: _r, ...meta }) => ({
           ...meta,
           count: Array.isArray(_r) ? _r.length : 0,
@@ -339,7 +359,7 @@ async function handleApi(req, res, urlObj) {
     }
   }
 
-  // Optional user-triggered temporary 1-hour public image upload (for local images -> Yandex / Google Lens / SauceNAO web / ASCII2D)
+  // Optional user-triggered temporary 1-hour public image upload
   if (req.method === 'POST' && pathname === '/api/temp-upload') {
     try {
       const body = await readJsonBody(req);
@@ -399,7 +419,7 @@ async function serveStatic(req, res, urlObj) {
   }
 }
 
-const server = http.createServer(async (req, res) => {
+export async function handleRequest(req, res) {
   try {
     const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     if (urlObj.pathname.startsWith('/api/')) {
@@ -417,8 +437,13 @@ const server = http.createServer(async (req, res) => {
     console.error('[server error]', err);
     sendJson(res, 500, { ok: false, error: 'Lỗi máy chủ nội bộ.' });
   }
-});
+}
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`SourceLens running on http://localhost:${PORT}`);
-});
+// Start standalone HTTP server when executed directly (local / Render / Docker)
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun && !process.env.VERCEL) {
+  const server = http.createServer(handleRequest);
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`SourceLens v2 running on http://localhost:${PORT}`);
+  });
+}

@@ -168,8 +168,8 @@
             <div class="deck-group">
               <p class="section-label">1. Ảnh thật · Cosplay · Khuôn mặt · Mọi loại ảnh (kể cả 18+)</p>
               <div class="action-row" style="padding-top:0">
-                <button type="button" class="btn btn-primary btn-sm" data-direct-post="yandex">Yandex Images (Chuẩn nhất · 18+) ↗</button>
-                <button type="button" class="btn btn-sm" data-direct-post="google_lens">Google Lens ↗</button>
+                <button type="button" class="btn btn-primary btn-sm" data-direct-post="yandex">Yandex — Trang chứa ảnh gốc (18+) ↗</button>
+                <button type="button" class="btn btn-sm" data-direct-post="yandex_similar">Yandex — Ảnh tương tự ↗</button>
                 <button type="button" class="btn btn-sm" data-direct-post="bing">Bing Visual ↗</button>
                 <button type="button" id="btn-post-iqdb3d" class="btn btn-sm" data-direct-post="iqdb3d">3D IQDB (Cosplay 18+) ↗</button>
               </div>
@@ -231,11 +231,23 @@
 
     <!-- Multi-Engine Launchpad (All Visual + Hash Engines) -->
     <section id="launchpad-section" class="launchpad-section">
+      <div class="relay-banner">
+        <div>
+          <strong>Muốn xem kết quả Yandex (nguồn web + từ khóa AI) · E-Hentai · IQDB · Booru · Anime hiển thị NGAY TRONG 1 TRANG không cần mở tab ngoài?</strong>
+          <br />
+          GitHub Pages chỉ chạy trang tĩnh — hãy bấm 1 nút để chạy miễn phí bản <strong>Full Backend Node.js</strong> bằng chính tài khoản GitHub của bạn (30 giây trên Vercel hoặc Render):
+        </div>
+        <div class="action-row" style="padding-top:0">
+          <a class="btn btn-primary btn-sm" href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcrazynt12%2Fsource-lens" target="_blank" rel="noopener noreferrer">Deploy miễn phí lên Vercel ↗</a>
+          <a class="btn btn-sm" href="https://render.com/deploy?repo=https://github.com/crazynt12/source-lens" target="_blank" rel="noopener noreferrer">Deploy lên Render ↗</a>
+        </div>
+      </div>
+
       <div class="launchpad-head">
         <div>
           <h2>Tất cả công cụ tìm nguồn (SFW &amp; NSFW 18+)</h2>
           <p id="launchpad-desc">
-            7 công cụ nhận diện hình ảnh có nhãn <strong>Gửi thẳng ảnh</strong> sẽ tự động tải ảnh bạn vừa chọn/vừa cắt sang trang kết quả chỉ với 1 chạm.
+            Các công cụ có nhãn <strong>Gửi thẳng ảnh</strong> sẽ tự động tải ảnh bạn vừa chọn/vừa cắt sang trang kết quả chỉ với 1 chạm.
           </p>
         </div>
         <button type="button" id="btn-open-top-engines" class="btn btn-sm hidden">
@@ -270,7 +282,7 @@
     <span>Chế độ 18+ chỉ dành cho nội dung người lớn hợp pháp. Ảnh xử lý trực tiếp trên trình duyệt của bạn.</span>
   </footer>
 
-  <!-- Off-screen Multipart POST Form for 1-Tap Direct Upload (Yandex, SauceNAO, Google Lens, IQDB, 3D IQDB, E-Hentai) -->
+  <!-- Off-screen Multipart POST Form for 1-Tap Direct Upload (Yandex, SauceNAO, IQDB, 3D IQDB, E-Hentai) -->
   <form id="direct-post-form" method="POST" enctype="multipart/form-data" target="_blank" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none" aria-hidden="true">
     <input id="direct-post-file" type="file" name="file" />
     <div id="direct-post-fields"></div>
@@ -290,10 +302,10 @@
       </div>
       <form id="settings-form">
         <div class="field">
-          <label for="input-backend-url">URL máy chủ Backend SourceLens (Tùy chọn — Render / Vercel)</label>
-          <input id="input-backend-url" class="text-input no-icon mono" type="url" placeholder="https://source-lens-xxx.onrender.com" autocomplete="off" />
+          <label for="input-backend-url">URL máy chủ Backend SourceLens (Tùy chọn — Vercel / Render)</label>
+          <input id="input-backend-url" class="text-input no-icon mono" type="url" placeholder="https://source-lens-xxx.vercel.app" autocomplete="off" />
           <p class="field-help">
-            Mặc định trang web hoạt động độc lập (gửi thẳng ảnh 1 chạm sang 7 công cụ + quét trực tiếp trace.moe &amp; Danbooru). Dán link Backend nếu bạn deploy máy chủ Node.js kèm theo trong repo.
+            Dán link sau khi deploy lên Vercel hoặc Render để trang GitHub Pages này tự quét gộp Yandex + E-Hentai + IQDB + Booru + SauceNAO trực tiếp trong trang.
           </p>
         </div>
         <div class="field">
@@ -322,6 +334,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=2"></script>
+  <script type="module" src="./app.js?v=3"></script>
 </body>
 </html>
