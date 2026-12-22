@@ -1,0 +1,30 @@
+# SourceLens — Tìm nguồn ảnh đa công cụ (SFW & NSFW 18+)
+
+Ứng dụng web tìm nguồn gốc hình ảnh hỗ trợ đầy đủ **SFW** và **NSFW (18+)**, hoạt động mượt mà trên **Chrome Android, iOS và máy tính**.
+
+- **Dùng ngay trên trình duyệt (GitHub Pages)**: `https://crazynt12.github.io/source-lens/`
+- **Bản Full Backend (Node.js)**: Quét song song IQDB 2D, 3D IQDB, trace.moe, Danbooru / Yande.re / Konachan / e621 / Safebooru MD5, SauceNAO API và proxy thumbnail.
+
+## Tính năng nổi bật
+
+- **Chọn ảnh trực tiếp từ thư viện Android / máy tính** (chạm chọn tệp, kéo thả, `Ctrl + V`) hoặc dán **URL ảnh**.
+- **Gửi thẳng ảnh (1 chạm)** sang **SauceNAO (`db=999`)**, **IQDB (2D Booru)**, **3D IQDB (Cosplay 18+)** — bao gồm cả ảnh vừa cắt/xoay trên trang.
+- **Quét trực tiếp trong trang**: **trace.moe** (Anime & H-Anime kèm clip xem trước) và **Danbooru Exact MD5**.
+- **Tra cứu mã Hash tức thì (MD5 & SHA-1)**: **E-Hentai**, **ExHentai**, **Danbooru**, **Yande.re**, **Konachan**, **Safebooru**, **Gelbooru**, **Rule34**, **e621**, **Sankaku Channel**.
+- **Chế độ NSFW 3 mức**: `SFW` · `18+ Mờ` (tự làm mờ ảnh xem trước) · `18+ Hiện`, kèm **Ẩn danh** và nút **Che ảnh**.
+- **Tiền xử lý & Phân tích ảnh AI**: Cắt vùng cảm ứng (Crop), Lật ngang, Xoay 90° và trích xuất Prompt từ ảnh PNG tạo bởi **Stable Diffusion**, **NovelAI**, **ComfyUI**.
+
+## Chạy cục bộ (Full Backend Node.js ≥ 20)
+
+```bash
+npm start
+```
+
+Mở `http://localhost:3456`.
+
+## Triển khai miễn phí bản Full Backend lên Render
+
+Repo đã có sẵn `render.yaml`:
+1. Truy cập https://dashboard.render.com/blueprints
+2. Chọn **New Blueprint Instance** → kết nối repo `crazynt12/source-lens` → **Apply**.
+3. Sau khi có link `https://...onrender.com`, bạn có thể mở trực tiếp link đó hoặc dán vào mục **Cài đặt** trên trang GitHub Pages.
